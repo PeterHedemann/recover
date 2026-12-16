@@ -18,7 +18,7 @@ export default async function AccountSettingsPage() {
       <Link href="/" className="text-sm text-muted-foreground underline underline-offset-4">← Back to your covers</Link>
       <h1 className="mt-6 font-serif text-4xl">Account</h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">Update your name, password, and sign-in passkeys. Your email address is your sign-in username.</p>
-      <AccountSettings name={user.name} email={user.email} />
+      <AccountSettings name={user.name} email={user.email} hasPasskeys={passkeys.length > 0} />
       <PasskeySettings passkeys={passkeys.map(({ id, name, createdAt }) => ({
         id,
         name: name ?? null,

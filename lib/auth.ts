@@ -9,12 +9,12 @@ const authURL = new URL(authBaseURL);
 const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(authURL.hostname);
 const localOrigin = new URL(authBaseURL);
 if (isLoopback) localOrigin.hostname = "localhost";
+export const passkeyRPID = isLoopback ? "localhost" : authURL.hostname;
+export const trustedOrigins = isLoopback ? [authURL.origin, localOrigin.origin] : [authURL.origin];
 
 export const auth = betterAuth({
   baseURL: authBaseURL,
-  trustedOrigins: isLoopback
-    ? [authURL.origin, localOrigin.origin]
-    : [authURL.origin],
+  trustedOrigins,
   database: prismaAdapter(prisma, {
     provider: "mysql",
   }),
@@ -23,6 +23,6 @@ export const auth = betterAuth({
   },
   plugins: [
     nextCookies(),
-    passkey({ rpID: isLoopback ? "localhost" : authURL.hostname }),
+    passkey({ rpID: passkeyRPID }),
   ],
 });
