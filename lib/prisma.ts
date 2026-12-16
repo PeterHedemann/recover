@@ -1,5 +1,6 @@
 import { PrismaClient } from "../generated/prisma/client";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+import { databaseTls, logDatabaseError } from "./database-connection";
 
 const globalForPrisma = global as unknown as {
   prisma: PrismaClient | undefined;
@@ -26,16 +27,8 @@ const adapter = new PrismaMariaDb({
   connectionLimit: 2,
   connectTimeout: 10_000,
   acquireTimeout: 10_000,
-  ...(process.env.DATABASE_SSL === "true"
-    ? {
-        ssl: {
-          rejectUnauthorized: true,
-          ...(process.env.DATABASE_SSL_CA
-            ? { ca: process.env.DATABASE_SSL_CA.replace(/\\n/g, "\n") }
-            : {}),
-        },
-      }
-    : {}),
+  ssl: databaseTls(process.env),
+  logger: { error: logDatabaseError },
 });
 
 export const prisma =

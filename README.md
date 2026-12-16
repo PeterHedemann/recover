@@ -39,11 +39,18 @@ The Prisma CLI configuration is `prisma7.config.ts`; package scripts explicitly 
 
 1. Obtain Simply.com's external MySQL hostname and credentials. Confirm remote connections from Vercel, TLS support, storage capacity, and connection limits. If a fixed outbound IP is required, resolve that hosting requirement before deployment.
 2. Configure `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (deployed HTTPS origin), `OPENAI_API_KEY`, and model/limit settings in Vercel. Keep preview and production databases separate.
-3. Set `DATABASE_SSL=true` for verified TLS. If the host requires a private CA, set `DATABASE_SSL_CA` to its PEM certificate (literal `\n` is supported). Do not disable certificate verification. Prisma's migration CLI uses TLS options in `DATABASE_URL` independently of the application's `DATABASE_SSL`; configure the host's required Prisma MySQL TLS URL parameters for migrations too.
+3. Set `DATABASE_SSL=true` for verified TLS. This is the default when `VERCEL=1`. Local development defaults to plaintext for Docker. If the host requires a private CA, set `DATABASE_SSL_CA` to its PEM certificate (literal `\n` is supported). Do not disable certificate verification. Prisma's migration CLI uses TLS options in `DATABASE_URL` independently of the application's `DATABASE_SSL`; configure the host's required Prisma MySQL TLS URL parameters for migrations too.
 4. Confirm MySQL `max_allowed_packet` accommodates images plus statement overhead (at least 8 MiB recommended). Monitor database size and backups; originals, results, and thumbnails all use space.
 5. Run `npm run db:migrate` against production from a trusted deployment environment before serving the new app. Migrations are deliberately separate from builds so preview builds cannot change production schema.
 6. Deploy with `npm run build`, which generates Prisma Client first. Enable Fluid Compute. Processing uses Node.js and `maxDuration=300`, with a 240-second application deadline. Choose a function region near the database. Each instance uses two database connections; total connections still depend on scaling.
 7. Verify sign-up/sign-in, writes, and one real OpenAI edit on the deployed environment. Tests do not deploy or spend OpenAI credits.
+
+If session reads time out with `active=0 idle=0`, check Vercel runtime logs for
+`Database connection failed` and the driver code. With MySQL's
+[`caching_sha2_password`](https://dev.mysql.com/doc/refman/8.4/en/caching-sha2-pluggable-authentication.html),
+another login can temporarily populate the account's authentication cache.
+After deploying, test a signed-in page before opening phpMyAdmin and repeat
+after the next interval that previously triggered the failure.
 
 Defaults are `gpt-image-2` for editing and `gpt-4.1-mini` for reading book details. `OPENAI_IMAGE_MODEL` must support the `1072x1456` edit size; fixed-size models are not drop-in replacements. Availability depends on the OpenAI project. Never set `OPENAI_BASE_URL` in production unless using a deliberately trusted compatible provider; tests use this SDK setting for a localhost mock.
 
