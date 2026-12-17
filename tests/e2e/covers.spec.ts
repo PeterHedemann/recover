@@ -45,6 +45,26 @@ async function upload(request: APIRequestContext, id = crypto.randomUUID()) {
   return await result.json();
 }
 
+test("pasting a cover previews it without opening the picker", async ({ page }) => {
+  await register(page.request);
+  await page.goto("/");
+  const png = (await image()).toString("base64");
+  await expect(async () => {
+    const handled = await page.evaluate((data) => {
+      const clipboardData = new DataTransfer();
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      clipboardData.items.add(new File([bytes], "paste.png", { type: "image/png" }));
+      return !document.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, cancelable: true }),
+      );
+    }, png);
+    expect(handled).toBe(true);
+  }).toPass({ timeout: 15000 });
+  await expect(page.getByAltText("Selected book cover")).toBeVisible();
+  await expect(page.getByText("paste.png")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Process cover" })).toBeEnabled();
+});
+
 test("signed-in navigation fits on mobile", async ({ page }) => {
   await register(page.request);
   await page.setViewportSize({ width: 393, height: 852 });

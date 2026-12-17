@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -100,6 +100,26 @@ export function UploadForm({ full, resolutions }: { full: boolean; resolutions: 
     setFile(next);
     setPreview(URL.createObjectURL(next));
   }
+
+  const handlePaste = useEffectEvent((event: ClipboardEvent) => {
+    if (event.defaultPrevented || busy || full || !event.clipboardData) return;
+    const images = Array.from(event.clipboardData.files).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (!images.length) return;
+
+    event.preventDefault();
+    if (images.length > 1) {
+      setError("Paste one image at a time.");
+      return;
+    }
+    void choose(images[0]);
+  });
+
+  useEffect(() => {
+    document.addEventListener("paste", handlePaste);
+    return () => document.removeEventListener("paste", handlePaste);
+  }, []);
 
   async function submit() {
     if (!file || lock.current) return;
@@ -211,7 +231,7 @@ export function UploadForm({ full, resolutions }: { full: boolean; resolutions: 
             </span>
             <p className="font-medium">Drop your book cover here</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              or choose an image from your device
+              or paste an image with Ctrl+V or ⌘V
             </p>
           </>
         )}
