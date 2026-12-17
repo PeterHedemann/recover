@@ -39,6 +39,28 @@ async function upload(request: APIRequestContext, id = crypto.randomUUID()) {
   return await result.json();
 }
 
+test("signed-in navigation fits on mobile", async ({ page }) => {
+  await register(page.request);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const toggle = header.getByRole("button", { name: "Account menu" });
+  const settings = header.getByRole("link", { name: "Settings" });
+  const pageFits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+  await expect(toggle).toBeVisible();
+  await expect(settings).toBeHidden();
+  expect(await pageFits()).toBe(true);
+  await toggle.click();
+  await expect(settings).toBeInViewport();
+  await expect(header.getByRole("link", { name: "Account" })).toBeInViewport();
+  await expect(header.getByRole("button", { name: "Sign out" })).toBeInViewport();
+  expect(await pageFits()).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+});
+
 test("sign up, upload, process, correct details, download, and delete", async ({
   page,
 }) => {

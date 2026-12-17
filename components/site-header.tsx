@@ -1,7 +1,26 @@
 import Link from "next/link";
-import { BookOpen, ArrowUpRight, LogOut, Settings, UserRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, LogOut, Menu, Settings, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SignOutAction } from "@/lib/actions/signout";
+
+function AccountActions() {
+  const actionClass = "max-sm:h-11 max-sm:w-full max-sm:justify-start";
+  return (
+    <>
+      <Button asChild variant="ghost" size="sm" className={actionClass}>
+        <Link href="/settings"><Settings size={15} /> Settings</Link>
+      </Button>
+      <Button asChild variant="ghost" size="sm" className={actionClass}>
+        <Link href="/settings/account"><UserRound size={15} /> Account</Link>
+      </Button>
+      <form action={SignOutAction}>
+        <Button variant="ghost" size="sm" className={actionClass}>
+          <LogOut size={15} /> Sign out
+        </Button>
+      </form>
+    </>
+  );
+}
 
 export function SiteHeader({ name }: { name?: string }) {
   return (
@@ -16,29 +35,36 @@ export function SiteHeader({ name }: { name?: string }) {
           </span>
           recover
         </Link>
-        <div className="flex items-center gap-4">
-          {name ? (
-            <>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/settings"><Settings size={15} /> Settings</Link>
-              </Button>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/settings/account"><UserRound size={15} /> Account</Link>
-              </Button>
-              <form action={SignOutAction}>
-                <Button variant="ghost" size="sm">
-                  <LogOut size={15} /> Sign out
-                </Button>
-              </form>
-            </>
-          ) : (
-            <Button asChild variant="ghost">
-              <Link href="/signin">
-                Sign in <ArrowUpRight size={16} />
-              </Link>
+        {name ? (
+          <nav aria-label="Account">
+            <div className="hidden items-center gap-4 sm:flex">
+              <AccountActions />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 sm:hidden"
+              aria-label="Account menu"
+              popoverTarget="account-menu"
+            >
+              <Menu className="size-6" />
             </Button>
-          )}
-        </div>
+            <div
+              id="account-menu"
+              popover="auto"
+              className="absolute inset-auto top-18 right-5 m-0 w-48 rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg sm:hidden"
+            >
+              <AccountActions />
+            </div>
+          </nav>
+        ) : (
+          <Button asChild variant="ghost">
+            <Link href="/signin">
+              Sign in <ArrowUpRight size={16} />
+            </Link>
+          </Button>
+        )}
       </div>
     </header>
   );
