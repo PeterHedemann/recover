@@ -3,9 +3,12 @@ import { apiUser, apiError, json, readBody } from "@/lib/covers/http";
 import { AppError } from "@/lib/covers/errors";
 import { MAX_REQUEST_BYTES } from "@/lib/covers/limits";
 import { validateImage } from "@/lib/covers/images";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
+import { uploads, images, resolutions } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import {
   listUploads,
+  readUpload,
   savedLimit,
   uploadSelect,
   userTransaction,
@@ -48,20 +51,30 @@ export async function POST(request: Request) {
     const resolutionId = z.string().min(1).safeParse(form.get("resolutionId"));
     const file = form.get("image");
     if (
-      !id.success || !resolutionId.success ||
+      !id.success ||
+      !resolutionId.success ||
       !(file instanceof File) ||
       form.getAll("image").length !== 1
     )
       throw new AppError(400, "Choose one image to upload.");
     const data = Buffer.from(await file.arrayBuffer());
     const image = await validateImage(data);
-    const resolution = await prisma.outputResolution.findFirst({ where: { id: resolutionId.data, userId: user.id } });
-    if (!resolution) throw new AppError(400, "Choose one of your saved output resolutions.");
+    const [resolution] = await db
+      .select()
+      .from(resolutions)
+      .where(
+        and(
+          eq(resolutions.id, resolutionId.data),
+          eq(resolutions.userId, user.id),
+        ),
+      );
+    if (!resolution)
+      throw new AppError(400, "Choose one of your saved output resolutions.");
     const upload = await userTransaction(user.id, async (tx) => {
-      const existing = await tx.upload.findUnique({
-        where: { id: id.data },
-        select: { ...uploadSelect, userId: true },
-      });
+      const [existing] = await tx
+        .select({ ...uploadSelect, userId: uploads.userId })
+        .from(uploads)
+        .where(eq(uploads.id, id.data));
       if (existing) {
         if (existing.userId !== user.id)
           throw new AppError(409, "Upload ID is already in use.");
@@ -70,42 +83,42 @@ export async function POST(request: Request) {
         return entry;
       }
       if (
-        (await tx.upload.count({ where: { userId: user.id } })) >= savedLimit()
+        (await tx.$count(uploads, eq(uploads.userId, user.id))) >= savedLimit()
       )
         throw new AppError(
           409,
           `Your library holds ${savedLimit()} covers. Delete one before uploading another.`,
         );
-      return tx.upload.create({
-        data: {
+      await tx
+        .insert(uploads)
+        .values({
           id: id.data,
           userId: user.id,
           filename: file.name.slice(0, 255) || "cover",
           outputWidth: resolution.width,
           outputHeight: resolution.height,
-          images: {
-            create: [
-              {
-                kind: "original",
-                mimeType: image.mimeType,
-                width: image.width,
-                height: image.height,
-                byteSize: data.length,
-                data: new Uint8Array(data),
-              },
-              {
-                kind: "thumbnail",
-                mimeType: "image/jpeg",
-                width: image.thumbnailWidth,
-                height: image.thumbnailHeight,
-                byteSize: image.thumbnail.length,
-                data: new Uint8Array(image.thumbnail),
-              },
-            ],
-          },
+        });
+      await tx.insert(images).values([
+        {
+          uploadId: id.data,
+          kind: "original",
+          mimeType: image.mimeType,
+          width: image.width,
+          height: image.height,
+          byteSize: data.length,
+          data,
         },
-        select: uploadSelect,
-      });
+        {
+          uploadId: id.data,
+          kind: "thumbnail",
+          mimeType: "image/jpeg",
+          width: image.thumbnailWidth,
+          height: image.thumbnailHeight,
+          byteSize: image.thumbnail.length,
+          data: image.thumbnail,
+        },
+      ]);
+      return readUpload(tx, user.id, id.data);
     });
     return json(upload, 201);
   } catch (error) {

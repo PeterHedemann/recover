@@ -23,10 +23,16 @@ async function image() {
     .png()
     .toBuffer();
 }
+async function defaultResolutionId(request: APIRequestContext) {
+  const result = await request.get("/api/resolutions");
+  expect(result.ok()).toBeTruthy();
+  return (await result.json())[0].id as string;
+}
 async function upload(request: APIRequestContext, id = crypto.randomUUID()) {
   const result = await request.post("/api/uploads", {
     headers: { origin },
     multipart: {
+      resolutionId: await defaultResolutionId(request),
       id,
       image: {
         name: "garden.png",
@@ -77,11 +83,16 @@ test("sign up, upload, process, correct details, download, and delete", async ({
   await expect(
     page.getByRole("heading", { name: "Good covers. Perfect fit." }),
   ).toBeVisible();
-  await page.getByLabel("Choose a book cover").setInputFiles({
-    name: "garden.png",
-    mimeType: "image/png",
-    buffer: await image(),
-  });
+  // The server-rendered file input can appear before React attaches onChange.
+  const buffer = await image();
+  await expect(async () => {
+    await page.getByLabel("Choose a book cover").setInputFiles({
+      name: "garden.png",
+      mimeType: "image/png",
+      buffer,
+    });
+    await expect(page.getByAltText("Selected book cover")).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
   await page
     .getByRole("button", { name: "Process cover", exact: true })
     .click();
@@ -199,6 +210,7 @@ test("server rejects spoofed images and enforces daily processing quota", async 
   const invalid = await request.post("/api/uploads", {
     headers: { origin },
     multipart: {
+      resolutionId: await defaultResolutionId(request),
       id: crypto.randomUUID(),
       image: {
         name: "fake.png",

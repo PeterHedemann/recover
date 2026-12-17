@@ -1,4 +1,7 @@
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
+import { uploads, images } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
+import { imageKey } from "@/lib/covers/store";
 import { apiUser, apiError } from "@/lib/covers/http";
 import { AppError } from "@/lib/covers/errors";
 import { bookFilenameBase } from "@/lib/covers/filename";
@@ -18,10 +21,16 @@ export async function GET(
       (kind !== "original" && kind !== "result" && kind !== "thumbnail")
     )
       throw new AppError(404, "Image not found.");
-    const image = await prisma.uploadImage.findFirst({
-      where: { uploadId: id, kind, upload: { userId: user.id } },
-      include: { upload: { select: { title: true, author: true } } },
-    });
+    const [image] = await db
+      .select({
+        data: images.data,
+        mimeType: images.mimeType,
+        byteSize: images.byteSize,
+        upload: { title: uploads.title, author: uploads.author },
+      })
+      .from(images)
+      .innerJoin(uploads, eq(uploads.id, images.uploadId))
+      .where(and(imageKey(id, kind), eq(uploads.userId, user.id)));
     if (!image) throw new AppError(404, "Image not found.");
     const extension =
       image.mimeType === "image/jpeg"
@@ -30,7 +39,11 @@ export async function GET(
           ? "png"
           : "webp";
     const download = new URL(request.url).searchParams.has("download");
-    const baseName = bookFilenameBase(image.upload.title, image.upload.author, `cover-${id}`);
+    const baseName = bookFilenameBase(
+      image.upload.title,
+      image.upload.author,
+      `cover-${id}`,
+    );
     return new Response(new Uint8Array(image.data), {
       headers: {
         "Content-Type": image.mimeType,

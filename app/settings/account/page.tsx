@@ -4,13 +4,12 @@ import { SiteHeader } from "@/components/site-header";
 import { getCurrentUser } from "@/lib/users";
 import { AccountSettings } from "./account-settings";
 import { PasskeySettings } from "./passkey-settings";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { auth, authHeaders } from "@/lib/auth";
 
 export default async function AccountSettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/signin");
-  const passkeys = await auth.api.listPasskeys({ headers: await headers() });
+  const passkeys = await auth.api.listPasskeys({ headers: await authHeaders() });
 
   return <>
     <SiteHeader name={user.name} />
