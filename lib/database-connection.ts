@@ -11,9 +11,27 @@ export function databaseTls(env: Record<string, string | undefined>) {
   };
 }
 
-// Prisma can hide the handshake failure behind a pool timeout. Driver messages
-// may include SQL or connection details, so only report the error code.
-export function logDatabaseError(error: NodeJS.ErrnoException & { fatal?: boolean }) {
+// Driver messages may include SQL or connection details, so only report the error code.
+export function logDatabaseError(
+  error: NodeJS.ErrnoException & { fatal?: boolean },
+) {
   if (!error.fatal && !error.syscall) return;
   console.error("Database connection failed", error.code ?? "UNKNOWN");
+}
+
+export function connectionOptions(databaseUrl = process.env.DATABASE_URL) {
+  if (!databaseUrl) throw new Error("DATABASE_URL is required");
+  const url = new URL(databaseUrl);
+  if (url.protocol !== "mysql:")
+    throw new Error("DATABASE_URL must use the mysql protocol");
+  return {
+    host: url.hostname,
+    port: Number(url.port || 3306),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: url.pathname.slice(1),
+    ssl: databaseTls(process.env),
+    connectTimeout: 10000,
+    timezone: "Z",
+  };
 }

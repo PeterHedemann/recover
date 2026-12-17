@@ -1,10 +1,14 @@
+import { uploads, images } from "@/lib/db/schema";
+
 import { z } from "zod";
 import { updateBookMetadata } from "@/lib/covers/images";
 import { apiUser, apiError, json, readBody } from "@/lib/covers/http";
 import { AppError } from "@/lib/covers/errors";
 import {
   getUpload,
-  uploadSelect,
+  ownedUpload,
+  readUpload,
+  imageKey,
   userTransaction,
   expireProcessing,
 } from "@/lib/covers/store";
@@ -45,37 +49,37 @@ export async function PATCH(request: Request, { params }: Context) {
         "Title and author must each be at most 500 characters.",
       );
     const upload = await userTransaction(user.id, async (tx) => {
-      const entry = await tx.upload.findFirst({
-        where: { id, userId: user.id },
-      });
-      if (!entry) throw new AppError(404, "Cover not found.");
+      const entry = await readUpload(tx, user.id, id);
       if (entry.status !== "finished")
         throw new AppError(
           409,
           "Wait until processing finishes before editing details.",
         );
-      const resultImage = await tx.uploadImage.findUnique({
-        where: { uploadId_kind: { uploadId: id, kind: "result" } },
-        select: { data: true },
-      });
+      const [resultImage] = await tx
+        .select({ data: images.data })
+        .from(images)
+        .where(imageKey(id, "result"));
       if (!resultImage) throw new AppError(404, "Transformed image not found.");
-      const taggedImage = await updateBookMetadata(Buffer.from(resultImage.data), {
-        title: parsed.data.title || null,
-        author: parsed.data.author || null,
-      });
-      await tx.uploadImage.update({
-        where: { uploadId_kind: { uploadId: id, kind: "result" } },
-        data: { data: new Uint8Array(taggedImage), byteSize: taggedImage.length },
-      });
-      return tx.upload.update({
-        where: { id },
-        data: {
+      const taggedImage = await updateBookMetadata(
+        Buffer.from(resultImage.data),
+        {
+          title: parsed.data.title || null,
+          author: parsed.data.author || null,
+        },
+      );
+      await tx
+        .update(images)
+        .set({ data: taggedImage, byteSize: taggedImage.length })
+        .where(imageKey(id, "result"));
+      await tx
+        .update(uploads)
+        .set({
           title: parsed.data.title || null,
           author: parsed.data.author || null,
           metadataWarning: null,
-        },
-        select: uploadSelect,
-      });
+        })
+        .where(ownedUpload(user.id, id));
+      return readUpload(tx, user.id, id);
     });
     return json(upload);
   } catch (error) {
@@ -89,16 +93,13 @@ export async function DELETE(request: Request, { params }: Context) {
     const { id } = await params;
     await expireProcessing(user.id);
     await userTransaction(user.id, async (tx) => {
-      const entry = await tx.upload.findFirst({
-        where: { id, userId: user.id },
-      });
-      if (!entry) throw new AppError(404, "Cover not found.");
+      const entry = await readUpload(tx, user.id, id);
       if (entry.status === "processing")
         throw new AppError(
           409,
           "Wait until processing finishes before deleting this cover.",
         );
-      await tx.upload.delete({ where: { id } });
+      await tx.delete(uploads).where(ownedUpload(user.id, id));
     });
     return json({ deleted: true });
   } catch (error) {

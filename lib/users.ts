@@ -1,14 +1,11 @@
 "use server";
 
-import { auth } from "@/lib/auth";
+import { auth, authHeaders } from "@/lib/auth";
 import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { User as PrismaUser } from "../generated/prisma/client";
 
-export type User = Omit<PrismaUser, "image"> & {
-  image?: PrismaUser["image"];
-};
+export type User = typeof auth.$Infer.Session.user;
 
 export type Error = {
   message: string;
@@ -26,9 +23,12 @@ export const signIn = async (
       body: { email, password },
     });
 
-    return { success: true, data: user as User };
+    return { success: true, data: user };
   } catch (error) {
-    console.error("Error signing in:", error);
+    console.error(
+      "Sign-in failed",
+      error instanceof Error ? error.name : "UnknownError",
+    );
 
     return {
       success: false,
@@ -53,7 +53,7 @@ export const signUp = async (
       body: { name, email, password },
     });
 
-    return { success: true, data: user as User };
+    return { success: true, data: user };
   } catch (error) {
     if (error instanceof APIError) {
       console.log("API Error:", error.message);
@@ -73,14 +73,14 @@ export const signUp = async (
 
 export const getCurrentUser = async (): Promise<User | null> => {
   const session = await auth.api.getSession({
-    headers: await headers(),
+    headers: await authHeaders(),
   });
 
   if (!session) {
     return null;
   }
 
-  return session.user as User;
+  return session.user;
 };
 
 export const requireUser = async (): Promise<User> => {
